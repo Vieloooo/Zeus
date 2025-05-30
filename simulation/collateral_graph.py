@@ -7,10 +7,10 @@ import seaborn as sns
 from matplotlib.ticker import FuncFormatter
 
 # Constants
-PAYMENT_AMOUNTS = [10, 20, 50, 100]  # USD
+PAYMENT_AMOUNTS = [20, 50, 100, 200]  # USD
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
-RESULTS_DIR = "./evaluation_results_25_80Delta"
-OUTPUT_DIR = "./plots_25_80Delta"
+RESULTS_DIR = "./evaluation_results_25"
+OUTPUT_DIR = "./plots_25"
 BTC_USD_RATE = 82000  # BTC price in USD from collateral.py
 BLOCK_TIME_HOURS = 1/6  # 10min = 1/6 hour per block
 

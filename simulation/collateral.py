@@ -6,15 +6,15 @@ import random
 import os
 
 # Constants
-DELTA = 80  # Blocks (approximately 1 day)
+DELTA = 18  # Blocks (minimium CLTV expire delta in LN)
 Block_Delay = 6 # 6 blocks per hour
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
-PAYMENT_AMOUNTS = [10, 20, 50, 100]  # USD
+PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 FAILURE_RATES = [0.01, 0.05, 0.1, 0.2]
 NUM_SAMPLES = 1000
 BTC_USD_RATE = 82000  # BTC price in USD 
-T_close =  DELTA
-
+T_close =  6 # blockchain delay 
+T_splicing = 6 # 6 blocks (1 hours)
 # Convert USD to satoshis
 def usd_to_sats(usd_amount):
     btc_amount = usd_amount / BTC_USD_RATE
@@ -140,20 +140,31 @@ def calculate_protocol_metrics(path, amount_sats, graph):
     path_edges = list(zip(path[:-1], path[1:]))
     relay_fees = [calculate_relay_fee(graph[u][v], amount_sats) for u, v in path_edges]
     total_relay_fee = sum(relay_fees)
-    if total_relay_fee > 1000:
+    if total_relay_fee > 1000: # If the total relay fee exceeds 1000 sats, the fee is too high.  Noting a normal Bitcoin on-chain transaction takes a few hundred sats. 
         print(f"Warning: Total relay fee exceeds on-chain fee ({total_relay_fee} sats for {amount_sats} sats payment")
         return {proto: {'total_collateral': None, 'relay_fee': None} for proto in PROTOCOLS}
               
     # Calculate edge-by-edge collateral
     edge_collaterals = []
+    edge_funds = []
     for i, (u, v) in enumerate(path_edges):
         edge_fee = relay_fees[i]
+        total_edge_fee_i = sum(relay_fees[i:])  # Total fee from edge i to the end of the path
         # For edge i, collateral = DELTA * (N-i+1) * (amount + relay_fee)
         remaining_edges = path_length - i  # N-i+1 where i is 0-indexed
-        edge_collateral = DELTA * remaining_edges * (amount_sats + edge_fee)
+        edge_collateral = DELTA * remaining_edges * (amount_sats +  total_edge_fee_i)
         edge_collaterals.append(edge_collateral)
     
     total_collateral = sum(edge_collaterals)
+    edge_funds = []
+    for i, (u, v) in enumerate(path_edges):
+        edge_fee = relay_fees[i]
+        total_edge_fee_i = sum(relay_fees[i:])  # Total fee from edge i to the end of the path
+        remaining_edges = path_length - i  # N-i+1 where i is 0-indexed
+        edge_collateral = DELTA * remaining_edges * (amount_sats +  total_edge_fee_i)
+        edge_collaterals.append(edge_collateral)
+        # add (amount_sats +  total_edge_fee_i) to edge_funds[i]
+        edge_funds.append(amount_sats + total_edge_fee_i)
     
     metrics = {}
     
@@ -168,13 +179,13 @@ def calculate_protocol_metrics(path, amount_sats, graph):
     }
     
     metrics["Blitz"] = {
-        'total_collateral':  (total_relay_fee + path_length * amount_sats) * (T_close + Block_Delay), 
-        'op_collateral': (total_relay_fee + path_length * amount_sats) * (Block_Delay), # the optimistic collateral, when payer submit the global tx intime. 
+        'total_collateral':  sum(edge_funds) * (T_close + 3 * Block_Delay), 
+        'op_collateral': sum(edge_funds) * (Block_Delay), # the optimistic collateral, when payer submit the global tx intime. 
     }
     
     metrics["Zeus"] = {
-        'total_collateral':  (path_length * amount_sats) * (2*T_close + Block_Delay) + (total_relay_fee ) * (2*T_close + 2*Block_Delay),
-        'op_collateral_payer': (path_length * amount_sats) * (Block_Delay) + (total_relay_fee ) * (2*T_close + 2*Block_Delay), # the optimistic collateral, when payer submit the global tx in time. 
+        'total_collateral':  (path_length * amount_sats) * (T_close + T_splicing + Block_Delay) + (sum(edge_funds) - path_length * amount_sats) * (T_close + T_splicing + 2*Block_Delay), # the first part is the principal's collateral, while the later part is the collateral for the relay fees.
+        'op_collateral_payer': (path_length * amount_sats) * (Block_Delay) + (total_relay_fee ) * (T_close + T_splicing + 2*Block_Delay), # the optimistic collateral, when payer submit the global tx in time. 
         'op_collateral_payee': (path_length * amount_sats) * (Block_Delay) + (total_relay_fee ) * (2 *Block_Delay), # the optimistic collateral, when payee submit the global tx in time.
     }
     
