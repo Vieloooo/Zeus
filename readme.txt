@@ -9,6 +9,7 @@
 │   ├── collateral_graph.py: Draw graphs based on the collateral result in json. 
 │   ├── fee_stealing.py: the library for fee stealing simulation. 
 │   ├── fee_stealing_graph.py: sample nodes and draw the fee stealing result graph. 
+    ├── real_factor.py: calculate the griefing factor, based on the sampled result captured in collateral sampling stage. 
 |   └── factor.py plot the relations over griefing factor. 
 └── transactions
     └── zeus.js: The transaction overhead evaluation code. 

@@ -7,10 +7,10 @@ import seaborn as sns
 from matplotlib.ticker import FuncFormatter
 
 # Constants
-PAYMENT_AMOUNTS = [20, 50, 100, 200]  # USD
+PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
-RESULTS_DIR = "./evaluation_results_25"
-OUTPUT_DIR = "./plots_25"
+RESULTS_DIR = "./put_your_evaluation_results_here"  # Directory containing results files
+OUTPUT_DIR = "./set_your_output_directory_here"  # Directory to save output files
 BTC_USD_RATE = 82000  # BTC price in USD from collateral.py
 BLOCK_TIME_HOURS = 1/6  # 10min = 1/6 hour per block
 
@@ -190,130 +190,198 @@ def save_metrics_to_csv(all_data, sample_type='weighted_samples'):
     df.to_csv(csv_filename, index=False)
     print(f"Metrics saved to {csv_filename}")
 
-def plot_collateral_comparison(all_data, sample_type='weighted_samples'):
-    """Plot collateral comparison for the different protocols and payment amounts"""
-    fig, axes = plt.subplots(1, 2, figsize=(18, 8))
-    
-    # Prepare data for plotting
-    payment_amounts = []
-    ln_collateral = []
-    blitz_total = []
-    blitz_optimistic = []
-    zeus_total = []
-    zeus_op_payer = []
-    zeus_op_payee = []
-    avg_path_lengths = []
-    
-    # Extract data
-    for amount, data in all_data.items():
-        protocol_data, avg_path_length = extract_protocol_data(data, sample_type)
-        
-        payment_amounts.append(amount)
-        avg_path_lengths.append(avg_path_length)
-        
-        ln_collateral.append(np.mean(protocol_data['LN/AMHL']['collateral']))
-        blitz_total.append(np.mean(protocol_data['Blitz']['total']))
-        blitz_optimistic.append(np.mean(protocol_data['Blitz']['optimistic']))
-        zeus_total.append(np.mean(protocol_data['Zeus']['total']))
-        zeus_op_payer.append(np.mean(protocol_data['Zeus']['op_payer']))
-        zeus_op_payee.append(np.mean(protocol_data['Zeus']['op_payee']))
-    
-    # Plot standard comparison (total collateral)
-    ax = axes[0]
-    x = np.arange(len(payment_amounts))
-    width = 0.25
-    
-    ax.bar(x - width, ln_collateral, width, label='LN/AMHL')
-    ax.bar(x, blitz_total, width, label='Blitz')
-    ax.bar(x + width, zeus_total, width, label='Zeus')
-    
-    ax.set_xlabel('Payment Amount (USD)')
-    ax.set_ylabel('Average Collateral (USD·h)')
-    ax.set_title(f'Total Collateral Cost by Protocol ({sample_type.split("_")[0]} sampling)')
-    ax.set_xticks(x)
-    ax.set_xticklabels(payment_amounts)
-    ax.legend()
-    ax.yaxis.set_major_formatter(FuncFormatter(usd_hour_formatter))
-    
-    # Plot optimistic cases comparison (only the optimistic cases)
-    ax = axes[1]
-    
-    # Create dataframe for easier grouped bar plotting - only include optimistic cases
-    df = pd.DataFrame({
-        'Payment': payment_amounts * 3,
-        'Protocol': ['Blitz (Optimistic)'] * len(payment_amounts) + 
-                   ['Zeus (Payer)'] * len(payment_amounts) + 
-                   ['Zeus (Payee)'] * len(payment_amounts),
-        'Collateral': blitz_optimistic + zeus_op_payer + zeus_op_payee
-    })
-    
-    # Use seaborn for grouped bars
-    sns.barplot(x='Payment', y='Collateral', hue='Protocol', data=df, ax=ax)
-    
-    ax.set_xlabel('Payment Amount (USD)')
-    ax.set_ylabel('Average Collateral (USD·h)')
-    ax.set_title(f'Optimistic Collateral Comparison')
-    ax.legend(title='Protocol')
-    ax.yaxis.set_major_formatter(FuncFormatter(usd_hour_formatter))
-    
-    plt.tight_layout()
-    plt.savefig(f"{OUTPUT_DIR}/{sample_type}_collateral_comparison.png", dpi=300)
-    plt.close()
 
-def plot_relative_collateral(all_data, sample_type='weighted_samples'):
-    """Plot relative collateral compared to LN/AMHL as baseline"""
-    plt.figure(figsize=(12, 8))
+def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note: sample_type param is not directly used as the function iterates over both
+    """Plot total collateral comparison for weighted and uniform samples using quartile plots.
+    Saves separate files with larger fonts, mean annotations, log y-axis, and legend inside.
+    X-axis shows protocol names with payment amounts grouped underneath."""
     
-    # Prepare data for plotting
-    payment_amounts = []
-    ln_collateral = []
-    blitz_total = []
-    blitz_optimistic = []
-    zeus_total = []
-    zeus_op_payer = []
-    zeus_op_payee = []
+    # Define consistent colors for each protocol
+    colors = {'AMHL': '#1f77b4', 'Blitz': '#ff7f0e', 'Zeus': '#2ca02c'}
     
-    # Extract data
-    for amount, data in all_data.items():
-        protocol_data, _ = extract_protocol_data(data, sample_type)
+    sample_types_map = {'weighted_samples': 'Weighted Sampling', 'uniform_samples': 'Uniform Sampling'}
+    
+    # Define font sizes
+    title_fontsize = 24 # Increased
+    label_fontsize = 22 # Increased
+    tick_fontsize = 24 # Increased for protocol names
+    amount_label_fontsize = 24 # Font size for amount labels under groups
+    legend_fontsize = 24 # Increased
+    mean_annotation_fontsize = 22 # Increased significantly
+
+    # Ensure global constants are accessible if not passed:
+    # PAYMENT_AMOUNTS, BLOCK_TIME_HOURS, BTC_USD_RATE, OUTPUT_DIR
+    # extract_protocol_data, usd_hour_formatter
+
+    for current_sample_type_key, plot_title_prefix in sample_types_map.items():
+        fig, ax = plt.subplots(figsize=(18, 13)) # Adjusted figsize for more detail and space
         
-        payment_amounts.append(amount)
+        plot_data_sats_blocks = [] 
+        positions = []
+        protocol_xtick_labels = [] # Will store only protocol names
+        box_plot_colors = []
         
-        ln_collateral.append(np.mean(protocol_data['LN/AMHL']['collateral']))
-        blitz_total.append(np.mean(protocol_data['Blitz']['total']))
-        blitz_optimistic.append(np.mean(protocol_data['Blitz']['optimistic']))
-        zeus_total.append(np.mean(protocol_data['Zeus']['total']))
-        zeus_op_payer.append(np.mean(protocol_data['Zeus']['op_payer']))
-        zeus_op_payee.append(np.mean(protocol_data['Zeus']['op_payee']))
+        mean_values_usd_h_for_annotation = []
+        mean_values_sats_blocks_for_annotation_pos = []
+
+        amount_group_labels_info = [] # To store (x_center, text) for amount labels
+
+        current_pos_tracker = 0
+        protocols_in_group_count = len(colors) # Assuming all protocols appear for each amount if data exists
+
+        for amount_val in PAYMENT_AMOUNTS:
+            if amount_val not in all_data:
+                print(f"Warning: Data for amount ${amount_val} not found. Skipping for {plot_title_prefix} plot.")
+                continue
+            
+            if current_sample_type_key not in all_data[amount_val]:
+                print(f"Warning: Sample type '{current_sample_type_key}' not found for amount ${amount_val}. Skipping this amount for {plot_title_prefix} plot.")
+                continue
+                
+            protocol_data_dict, _ = extract_protocol_data(all_data[amount_val], current_sample_type_key)
+            
+            data_added_for_current_amount = False
+            current_amount_protocol_positions = []
+
+            for protocol_name, color_code in colors.items():
+                collateral_data_sats_blocks = []
+                if protocol_name == 'AMHL':
+                    collateral_data_sats_blocks = protocol_data_dict.get('LN/AMHL', {}).get('collateral', [])
+                elif protocol_name == 'Blitz':
+                    collateral_data_sats_blocks = protocol_data_dict.get('Blitz', {}).get('total', [])
+                elif protocol_name == 'Zeus':
+                    collateral_data_sats_blocks = protocol_data_dict.get('Zeus', {}).get('total', [])
+                
+                positive_collateral_data = [d for d in collateral_data_sats_blocks if d > 0]
+                
+                if positive_collateral_data:
+                    plot_data_sats_blocks.append(positive_collateral_data)
+                    positions.append(current_pos_tracker)
+                    protocol_xtick_labels.append(protocol_name) # Only protocol name
+                    box_plot_colors.append(color_code)
+                    
+                    mean_sats_blocks = np.mean(positive_collateral_data)
+                    mean_usd_h = (mean_sats_blocks * BLOCK_TIME_HOURS * BTC_USD_RATE) / 100_000_000
+                    mean_values_usd_h_for_annotation.append(mean_usd_h)
+                    mean_values_sats_blocks_for_annotation_pos.append(mean_sats_blocks)
+
+                    current_amount_protocol_positions.append(current_pos_tracker)
+                    current_pos_tracker += 1
+                    data_added_for_current_amount = True
+                # else:
+                    # If a protocol is missing for an amount, we might need a placeholder or adjust spacing
+                    # For now, it just skips, which might make groups uneven if data is sparse.
+                    # To keep consistent grouping, one might add an empty plot or adjust current_pos_tracker
+                    # current_pos_tracker +=1 # if we want to reserve space
+
+            if data_added_for_current_amount:
+                if current_amount_protocol_positions:
+                    group_center_x = np.mean(current_amount_protocol_positions)
+                    amount_group_labels_info.append({'x': group_center_x, 'text': f"${amount_val}", 'count': len(current_amount_protocol_positions)})
+                current_pos_tracker += 0.75 # Increased space between amount groups
+        
+        if not plot_data_sats_blocks:
+            print(f"No positive data to plot for {plot_title_prefix}. Skipping plot generation.")
+            plt.close(fig)
+            continue
+
+        bp = ax.boxplot(plot_data_sats_blocks, positions=positions, patch_artist=True, 
+                       showmeans=False, # Mean will be shown via marker in meanprops and text annotation
+                       medianprops={'color': 'black', 'linewidth': 2},
+                       meanprops={'marker':'D', 'markeredgecolor':'black', 
+                                  'markerfacecolor':'cyan', 'markersize':10}, # Distinct mean marker
+                       showfliers=True, widths=0.6) 
+        
+        for patch, color_val in zip(bp['boxes'], box_plot_colors):
+            patch.set_facecolor(color_val)
+            patch.set_alpha(0.75)
+
+        for i in range(len(positions)):
+            y_pos_annotation = mean_values_sats_blocks_for_annotation_pos[i] 
+            # Adjust y_pos slightly above the mean marker if necessary, or use marker's y.
+            # For log scale, positioning needs care. Using the actual mean value as y.
+            text_annotation = f'{mean_values_usd_h_for_annotation[i]:.1f}'
+            
+            ax.text(positions[i], y_pos_annotation * 1.05, text_annotation, # Position slightly above the mean data point
+                    va='bottom', ha='center', color='black',
+                    fontsize=mean_annotation_fontsize, fontweight='bold',
+                    bbox=dict(boxstyle='round,pad=0.2', fc='white', alpha=0.7, ec='darkgray'))
+
+        #ax.set_xlabel('Protocol', fontsize=label_fontsize, fontweight='bold', labelpad=20) # Labelpad for spacing
+        ax.set_ylabel('Collateral (USD·h) (Log Scale)', fontsize=label_fontsize, fontweight='bold')
+        ax.set_title(f'{plot_title_prefix}: Total Collateral Comparison', fontsize=title_fontsize, fontweight='bold', pad=20)
+        
+        ax.set_xticks(positions)
+        ax.set_xticklabels(protocol_xtick_labels, rotation=45, ha='right', fontsize=tick_fontsize)
+        
+        # Add amount labels underneath protocol groups
+        y_offset_for_amount_labels = -0.1 # Relative to X-axis, adjust as needed
+        # Check if tick labels are long, might need more offset
+        if any("\n" in s for s in protocol_xtick_labels) or max(len(s) for s in protocol_xtick_labels) > 5 : # Heuristic
+             y_offset_for_amount_labels = -0.15 # More space if protocol labels are multiline or long
+
+        for info in amount_group_labels_info:
+            ax.text(info['x'], y_offset_for_amount_labels, info['text'], 
+                    transform=ax.get_xaxis_transform(), # Make y relative to axis
+                    ha='center', va='top', # va='top' to place it below the axis line
+                    fontsize=amount_label_fontsize, fontweight='bold', color='dimgray')
+
+
+        ax.set_yscale('log')
+        ax.yaxis.set_major_formatter(FuncFormatter(usd_hour_formatter))
+        ax.tick_params(axis='y', labelsize=tick_fontsize, which='both')
+        ax.tick_params(axis='x', labelsize=tick_fontsize) # Already set by set_xticklabels
+        
+        ax.grid(True, which="both", linestyle='--', alpha=0.4, axis='y') # Y-axis grid
+        ax.grid(True, which="major", linestyle='-', alpha=0.2, axis='x') # X-axis major grid (for protocols)
+        
+        # Add vertical lines to separate payment amounts more dynamically
+        separator_line_positions = []
+        for i in range(len(amount_group_labels_info) - 1):
+            # Position separator midway between the end of one group and start of next
+            # This requires knowing the extent of each group more precisely
+            # Simpler: use the space we added (current_pos_tracker += 0.75)
+            # The last position of group i is amount_group_labels_info[i]['x'] + (info['count']/2 * width_of_box) approx
+            # The first position of group i+1 is amount_group_labels_info[i+1]['x'] - (info['count']/2 * width_of_box) approx
+            # Let's use the midpoint of the space between the last box of one group and first of next.
+            # Find last position of current group and first of next group
+            
+            # Find the last position in the current amount group
+            last_pos_current_group = -1
+            temp_pos_idx = 0
+            for k_amt_idx, amt_val_loop in enumerate(PAYMENT_AMOUNTS): # This is a bit complex, need to map back
+                # This logic for separators needs to be robust if protocols are missing
+                # A simpler way: if amount_group_labels_info[i]['x'] gives center,
+                # and we know there are 'count' items, and positions are sequential integers before spacing...
+                # The space is between positions[idx] and positions[idx+1] where protocol_xtick_labels[idx+1]
+                # corresponds to a new amount.
+                pass # Placeholder for more robust separator logic if needed.
+                     # The current `current_pos_tracker += 0.75` creates the visual gap.
+                     # Lines can be drawn in these gaps.
+
+        # Simplified separator lines based on amount_group_labels_info
+        # Draw line between groups based on their center and count
+        for i in range(len(amount_group_labels_info) - 1):
+            current_group_info = amount_group_labels_info[i]
+            next_group_info = amount_group_labels_info[i+1]
+            
+        
+
+
+        legend_handles = [plt.Rectangle((0,0),1,1, facecolor=color, alpha=0.75, label=protocol) 
+                          for protocol, color in colors.items()]
+        ax.legend(handles=legend_handles, loc='upper right', ncol=1, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
     
-    # Calculate relative values
-    blitz_total_rel = [b/l for b, l in zip(blitz_total, ln_collateral)]
-    blitz_opt_rel = [b/l for b, l in zip(blitz_optimistic, ln_collateral)]
-    zeus_total_rel = [z/l for z, l in zip(zeus_total, ln_collateral)]
-    zeus_payer_rel = [z/l for z, l in zip(zeus_op_payer, ln_collateral)]
-    zeus_payee_rel = [z/l for z, l in zip(zeus_op_payee, ln_collateral)]
-    
-    # Create dataframe for plotting - include only optimistic cases
-    df = pd.DataFrame({
-        'Payment': payment_amounts * 3,
-        'Protocol': ['Blitz (Optimistic)'] * len(payment_amounts) + 
-                   ['Zeus (Payer)'] * len(payment_amounts) + 
-                   ['Zeus (Payee)'] * len(payment_amounts),
-        'Relative Collateral': blitz_opt_rel + zeus_payer_rel + zeus_payee_rel
-    })
-    
-    # Plot relative collateral
-    sns.barplot(x='Payment', y='Relative Collateral', hue='Protocol', data=df)
-    
-    plt.axhline(y=1.0, color='red', linestyle='--', label='LN/AMHL baseline')
-    plt.xlabel('Payment Amount (USD)')
-    plt.ylabel('Collateral Relative to LN/AMHL')
-    plt.title(f'Relative Collateral Cost ({sample_type.split("_")[0]} sampling)')
-    plt.legend()
-    
-    plt.tight_layout()
-    plt.savefig(f"{OUTPUT_DIR}/{sample_type}_relative_collateral.png", dpi=300)
-    plt.close()
+        plt.subplots_adjust(bottom=0.15, top=0.92) # Adjust for title and new amount labels
+        plt.tight_layout(rect=[0, 0.05, 1, 0.95]) # rect to make space for amount labels if they go too low and title
+
+        output_filename = f"{OUTPUT_DIR}/{current_sample_type_key}_total_collateral_quartiles_logy_meanannot_groupedX.png"
+        try:
+            plt.savefig(output_filename, dpi=300, bbox_inches='tight')
+            print(f"Saved plot: {output_filename}")
+        except Exception as e:
+            print(f"Error saving plot {output_filename}: {e}")
+        plt.close(fig)
 
 def main():
     # Load all result files
@@ -322,16 +390,12 @@ def main():
         print("No data loaded. Exiting.")
         return
     
-    # Process weighted samples
-    print("Generating plots for weighted samples...")
-    plot_collateral_comparison(all_data, sample_type='weighted_samples')
-    plot_relative_collateral(all_data, sample_type='weighted_samples')
+    # Generate combined plot for both sample types
+    print("Generating combined plot for weighted and uniform samples...")
+    plot_collateral_comparison(all_data)
+   
+    # Save metrics for both sample types
     save_metrics_to_csv(all_data, sample_type='weighted_samples')
-    
-    # Process uniform samples
-    print("Generating plots for uniform samples...")
-    plot_collateral_comparison(all_data, sample_type='uniform_samples')
-    plot_relative_collateral(all_data, sample_type='uniform_samples')
     save_metrics_to_csv(all_data, sample_type='uniform_samples')
     
     print(f"Plots saved in {OUTPUT_DIR} directory")
