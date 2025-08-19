@@ -9,8 +9,8 @@ from matplotlib.ticker import FuncFormatter
 # Constants
 PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
-RESULTS_DIR = "./put_your_evaluation_results_here"  # Directory containing results files
-OUTPUT_DIR = "./set_your_output_directory_here"  # Directory to save output files
+RESULTS_DIR = "" # Put the payment sampling result ouputed by `collateral.py`
+OUTPUT_DIR = "./plots"
 BTC_USD_RATE = 82000  # BTC price in USD from collateral.py
 BLOCK_TIME_HOURS = 1/6  # 10min = 1/6 hour per block
 
@@ -23,7 +23,12 @@ def usd_hour_formatter(x, pos):
     # 1 sat = BTC_USD_RATE / 100_000_000 USD
     # 1 block = BLOCK_TIME_HOURS hours
     usd_h_value = (x * BLOCK_TIME_HOURS * BTC_USD_RATE) / 100_000_000
-    return f'${usd_h_value:.1f}'
+    import math
+    exponent = int(math.log10(usd_h_value))
+    if exponent >= 3:
+        return f'$\\mathbf{{10^{{{exponent}}}}}$'  # Use \mathbf{} for bold in LaTeX
+    else:
+        return f'$\\mathbf{{{usd_h_value:.0f}}}$'  # Make numbers bold too
 
 def load_results():
     """Load all result files and organize data by payment amount"""
@@ -189,9 +194,73 @@ def save_metrics_to_csv(all_data, sample_type='weighted_samples'):
     csv_filename = f"{OUTPUT_DIR}/{sample_type}_metrics.csv"
     df.to_csv(csv_filename, index=False)
     print(f"Metrics saved to {csv_filename}")
-
-
-def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note: sample_type param is not directly used as the function iterates over both
+def plot_collateral_comparison_3_violin(all_data, sample_type='weighted_samples'):
+    """Plot total collateral comparison using violin plots for better distribution visualization"""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(20, 8))
+    
+    # Define consistent colors for each protocol
+    colors = {'HTLC/AMHL': '#1f77b4', 'Blitz': '#ff7f0e', 'Zeus': '#2ca02c'}
+    
+    # Process both sample types
+    sample_types = ['weighted_samples', 'uniform_samples']
+    axes = [ax1, ax2]
+    titles = ['Weighted Sampling', 'Uniform Sampling']
+    
+    for idx, (current_sample_type, ax, title) in enumerate(zip(sample_types, axes, titles)):
+        # Prepare data for DataFrame (required for seaborn)
+        data_for_df = []
+        
+        for amount in PAYMENT_AMOUNTS:
+            if amount not in all_data:
+                continue
+                
+            protocol_data, _ = extract_protocol_data(all_data[amount], current_sample_type)
+            
+            # Add data for each protocol
+            for protocol_name, data_key in [('HTLC/AMHL', 'LN/AMHL'), ('Blitz', 'Blitz'), ('Zeus', 'Zeus')]:
+                if protocol_name == 'HTLC/AMHL':
+                    data = protocol_data[data_key]['collateral']
+                else:
+                    data = protocol_data[data_key]['total']
+                
+                for value in data:
+                    # Convert to USD·h for plotting
+                    conversion_factor = (BLOCK_TIME_HOURS * BTC_USD_RATE) / 100_000_000
+                    data_for_df.append({
+                        'Protocol': protocol_name,
+                        'Payment_Amount': f"${amount}",
+                        'Collateral_USD_h': value * conversion_factor,
+                        'Amount_Numeric': amount
+                    })
+        
+        # Create DataFrame
+        df = pd.DataFrame(data_for_df)
+        
+        # Create violin plot
+        sns.violinplot(data=df, x='Payment_Amount', y='Collateral_USD_h', hue='Protocol', 
+                      ax=ax, palette=[colors[p] for p in colors.keys()], inner='quartile')
+        
+        # Customize the plot
+        ax.set_xlabel('Payment Amount (USD)', fontsize=16, fontweight='bold', )
+        ax.set_ylabel('Collateral (USD·h)', fontsize=16, fontweight='bold')
+        #ax.set_title(title, fontsize=18, fontweight='bold')
+        ax.tick_params(axis='both', labelsize=12)
+        ax.grid(True, alpha=0.3)
+        
+        # Remove individual legends (we'll create a unified one)
+        ax.get_legend().remove()
+    
+    # Create a unified legend
+    legend_elements = [plt.Rectangle((0,0),1,1, facecolor=color, alpha=0.7, label=protocol) 
+                      for protocol, color in colors.items()]
+    fig.legend(handles=legend_elements, loc='upper center', bbox_to_anchor=(0.5, 0.95), 
+              ncol=3, fontsize=14)
+    
+    plt.tight_layout()
+    plt.subplots_adjust(top=0.85)  # Make room for legend
+    plt.savefig(f"{OUTPUT_DIR}/combined_total_collateral_comparison_violin.png", dpi=500, bbox_inches='tight')
+    plt.close()
+def plot_collateral_comparison_4(all_data, sample_type='weighted_samples'): # Note: sample_type param is not directly used as the function iterates over both
     """Plot total collateral comparison for weighted and uniform samples using quartile plots.
     Saves separate files with larger fonts, mean annotations, log y-axis, and legend inside.
     X-axis shows protocol names with payment amounts grouped underneath."""
@@ -202,11 +271,11 @@ def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note
     sample_types_map = {'weighted_samples': 'Weighted Sampling', 'uniform_samples': 'Uniform Sampling'}
     
     # Define font sizes
-    title_fontsize = 24 # Increased
-    label_fontsize = 22 # Increased
+    title_fontsize = 28 # Increased
+    label_fontsize = 28 # Increased
     tick_fontsize = 24 # Increased for protocol names
-    amount_label_fontsize = 24 # Font size for amount labels under groups
-    legend_fontsize = 24 # Increased
+    amount_label_fontsize = 28 # Font size for amount labels under groups
+    legend_fontsize = 28 # Increased
     mean_annotation_fontsize = 22 # Increased significantly
 
     # Ensure global constants are accessible if not passed:
@@ -214,7 +283,7 @@ def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note
     # extract_protocol_data, usd_hour_formatter
 
     for current_sample_type_key, plot_title_prefix in sample_types_map.items():
-        fig, ax = plt.subplots(figsize=(18, 13)) # Adjusted figsize for more detail and space
+        fig, ax = plt.subplots(figsize=(14, 10)) # Adjusted figsize for more detail and space
         
         plot_data_sats_blocks = [] 
         positions = []
@@ -307,31 +376,31 @@ def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note
                     fontsize=mean_annotation_fontsize, fontweight='bold',
                     bbox=dict(boxstyle='round,pad=0.2', fc='white', alpha=0.7, ec='darkgray'))
 
-        #ax.set_xlabel('Protocol', fontsize=label_fontsize, fontweight='bold', labelpad=20) # Labelpad for spacing
+        ax.set_xlabel('Payment Value', fontsize=label_fontsize, fontweight='bold', labelpad=40) # Labelpad for spacing
         ax.set_ylabel('Collateral (USD·h) (Log Scale)', fontsize=label_fontsize, fontweight='bold')
-        ax.set_title(f'{plot_title_prefix}: Total Collateral Comparison', fontsize=title_fontsize, fontweight='bold', pad=20)
+        #ax.set_title(f'{plot_title_prefix}: Total Collateral Comparison', fontsize=title_fontsize, fontweight='bold', pad=20)
         
-        ax.set_xticks(positions)
-        ax.set_xticklabels(protocol_xtick_labels, rotation=45, ha='right', fontsize=tick_fontsize)
+        #ax.set_xticks(positions)
+        ax.set_xticks([])  # 移除所有 x 轴刻度
+        #ax.set_xticklabels(protocol_xtick_labels, rotation=45, ha='right', fontsize=tick_fontsize)
         
         # Add amount labels underneath protocol groups
-        y_offset_for_amount_labels = -0.1 # Relative to X-axis, adjust as needed
+        y_offset_for_amount_labels = -0.01 # Relative to X-axis, adjust as needed
         # Check if tick labels are long, might need more offset
         if any("\n" in s for s in protocol_xtick_labels) or max(len(s) for s in protocol_xtick_labels) > 5 : # Heuristic
-             y_offset_for_amount_labels = -0.15 # More space if protocol labels are multiline or long
+             y_offset_for_amount_labels = -0.01 # More space if protocol labels are multiline or long
 
         for info in amount_group_labels_info:
             ax.text(info['x'], y_offset_for_amount_labels, info['text'], 
                     transform=ax.get_xaxis_transform(), # Make y relative to axis
                     ha='center', va='top', # va='top' to place it below the axis line
-                    fontsize=amount_label_fontsize, fontweight='bold', color='dimgray')
+                    fontsize=amount_label_fontsize, fontweight='bold', color='black')
 
 
         ax.set_yscale('log')
         ax.yaxis.set_major_formatter(FuncFormatter(usd_hour_formatter))
-        ax.tick_params(axis='y', labelsize=tick_fontsize, which='both')
+        ax.tick_params(axis='y', labelsize=tick_fontsize, which='both' )
         ax.tick_params(axis='x', labelsize=tick_fontsize) # Already set by set_xticklabels
-        
         ax.grid(True, which="both", linestyle='--', alpha=0.4, axis='y') # Y-axis grid
         ax.grid(True, which="major", linestyle='-', alpha=0.2, axis='x') # X-axis major grid (for protocols)
         
@@ -365,12 +434,32 @@ def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note
             current_group_info = amount_group_labels_info[i]
             next_group_info = amount_group_labels_info[i+1]
             
-        
+            # Estimate end of current group and start of next group
+            # Assuming positions are somewhat contiguous within a group before the large gap
+            # Find the actual max position for current group and min for next
+            
+            # Find all positions that belong to the current amount text
+            # This is tricky because positions is flat.
+            # Let's use the recorded group centers and assume the gap is between them.
+            # Separator position: midpoint between the center of the last protocol of the current amount group
+            # and the center of the first protocol of the next amount group.
+            # This requires finding those specific positions.
+
+            # A simpler visual separator: use the midpoint of the space created by current_pos_tracker += 0.75
+            # If group 1 ends at pos X, group 2 starts at X + 0.75 (if no items were skipped)
+            # The separator would be at X + 0.75 / 2.
+            # This needs careful tracking of the actual last position of a group.
+            
+            # Fallback: if positions are available and sorted:
+            # Find the index in `positions` that marks the end of the current amount group
+            # This is still complex. The visual gap from `current_pos_tracker += 0.75` might be sufficient.
+            # If explicit lines are needed, we need to find the boundary positions.
+            # For now, relying on the increased spacing. If lines are critical, this part needs more work.
 
 
         legend_handles = [plt.Rectangle((0,0),1,1, facecolor=color, alpha=0.75, label=protocol) 
                           for protocol, color in colors.items()]
-        ax.legend(handles=legend_handles, loc='upper right', ncol=1, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
+        ax.legend(handles=legend_handles, loc='lower right', ncol=1, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
     
         plt.subplots_adjust(bottom=0.15, top=0.92) # Adjust for title and new amount labels
         plt.tight_layout(rect=[0, 0.05, 1, 0.95]) # rect to make space for amount labels if they go too low and title
@@ -383,6 +472,7 @@ def plot_collateral_comparison(all_data, sample_type='weighted_samples'): # Note
             print(f"Error saving plot {output_filename}: {e}")
         plt.close(fig)
 
+# ...existing code...
 def main():
     # Load all result files
     all_data = load_results()
@@ -392,7 +482,7 @@ def main():
     
     # Generate combined plot for both sample types
     print("Generating combined plot for weighted and uniform samples...")
-    plot_collateral_comparison(all_data)
+    plot_collateral_comparison_4(all_data)
    
     # Save metrics for both sample types
     save_metrics_to_csv(all_data, sample_type='weighted_samples')

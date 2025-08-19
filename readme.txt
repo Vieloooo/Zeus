@@ -12,7 +12,7 @@
     ├── real_factor.py: calculate the griefing factor, based on the sampled result captured in collateral sampling stage. 
 |   └── factor.py plot the relations over griefing factor. 
 └── transactions
-    └── zeus.js: The transaction overhead evaluation code. 
+    └── zeus.js: The transaction overhead evaluation code using BItcoinjs lib. 
 
 
 ## Usage 
@@ -24,6 +24,6 @@
 - Run collateral.py first. 
 - Run the collateral_graph.py. 
 - Run the fee_stealing_graph.py. 
-- Run factor.py 
+- Run factor.py. 
 
 3. Zeus construction: run `/transactions/zeus.js`. 
