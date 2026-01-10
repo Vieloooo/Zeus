@@ -4,17 +4,20 @@ from networkx.readwrite import json_graph
 from tqdm import tqdm
 import random
 import os
+import argparse
 
 # Constants
-DELTA = 18  # Blocks (minimium CLTV expire delta in LN)
+DELTA = 18  # Blocks minimal safe linear gap, approximately 13h)
 Block_Delay = 6 # 6 blocks per hour
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
+#PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 FAILURE_RATES = [0.01, 0.05, 0.1, 0.2]
-NUM_SAMPLES = 1000
-BTC_USD_RATE = 82000  # BTC price in USD 
-T_close =  6 # blockchain delay 
+NUM_SAMPLES = 500
+BTC_USD_RATE = 93000  # BTC price in USD 
+T_close =  6 # 6 blocks (1 hours)
 T_splicing = 6 # 6 blocks (1 hours)
+
 # Convert USD to satoshis
 def usd_to_sats(usd_amount):
     btc_amount = usd_amount / BTC_USD_RATE
@@ -140,7 +143,7 @@ def calculate_protocol_metrics(path, amount_sats, graph):
     path_edges = list(zip(path[:-1], path[1:]))
     relay_fees = [calculate_relay_fee(graph[u][v], amount_sats) for u, v in path_edges]
     total_relay_fee = sum(relay_fees)
-    if total_relay_fee > 1000: # If the total relay fee exceeds 1000 sats, the fee is too high.  Noting a normal Bitcoin on-chain transaction takes a few hundred sats. 
+    if total_relay_fee > 1000:
         print(f"Warning: Total relay fee exceeds on-chain fee ({total_relay_fee} sats for {amount_sats} sats payment")
         return {proto: {'total_collateral': None, 'relay_fee': None} for proto in PROTOCOLS}
               
@@ -160,6 +163,7 @@ def calculate_protocol_metrics(path, amount_sats, graph):
     for i, (u, v) in enumerate(path_edges):
         edge_fee = relay_fees[i]
         total_edge_fee_i = sum(relay_fees[i:])  # Total fee from edge i to the end of the path
+        # For edge i, collateral = DELTA * (N-i+1) * (amount + relay_fee)
         remaining_edges = path_length - i  # N-i+1 where i is 0-indexed
         edge_collateral = DELTA * remaining_edges * (amount_sats +  total_edge_fee_i)
         edge_collaterals.append(edge_collateral)
@@ -184,7 +188,7 @@ def calculate_protocol_metrics(path, amount_sats, graph):
     }
     
     metrics["Zeus"] = {
-        'total_collateral':  (path_length * amount_sats) * (T_close + T_splicing + Block_Delay) + (sum(edge_funds) - path_length * amount_sats) * (T_close + T_splicing + 2*Block_Delay), # the first part is the principal's collateral, while the later part is the collateral for the relay fees.
+        'total_collateral':  (path_length * amount_sats) * (T_close + T_splicing + Block_Delay) + (sum(edge_funds) - path_length * amount_sats) * (T_close + T_splicing + 2*Block_Delay),
         'op_collateral_payer': (path_length * amount_sats) * (Block_Delay) + (total_relay_fee ) * (T_close + T_splicing + 2*Block_Delay), # the optimistic collateral, when payer submit the global tx in time. 
         'op_collateral_payee': (path_length * amount_sats) * (Block_Delay) + (total_relay_fee ) * (2 *Block_Delay), # the optimistic collateral, when payee submit the global tx in time.
     }
@@ -207,29 +211,30 @@ def create_filtered_graph(graph, amount_sats):
     
     return filtered_graph
 
+def perturb_edge_liquidity(graph, fraction=0.1):
+    edges = list(graph.edges(data=True))
+    if not edges:
+        return
+    num_to_update = max(1, int(len(edges) * fraction))
+    num_to_update = min(num_to_update, len(edges))
+    for u, v, attrs in random.sample(edges, num_to_update):
+        max_msat = attrs.get('htlc_maximum_msat')
+        if max_msat in (None, float('inf')):
+            continue
+        delta = random.uniform(-0.01, 0.01)
+        new_max = max_msat * (1 + delta)
+        attrs['htlc_maximum_msat'] = max(1, int(new_max))
 
 # Run evaluation for a specific payment amount and failure rate
-def run_evaluation(graph, payment_amount_usd):
+def run_evaluation(filtered_graph, payment_amount_usd, num_samples):
     payment_amount_sats = usd_to_sats(payment_amount_usd)
     
-    # Create filtered graph with only edges that can support the payment
-    print(f"Creating filtered graph for {payment_amount_sats} sats payment...")
-    filtered_graph = create_filtered_graph(graph, payment_amount_sats)
-    print(f"Filtered graph has {filtered_graph.number_of_nodes()} nodes and {filtered_graph.number_of_edges()} edges")
-    
-    # Find the largest connected component to ensure paths can be found
-    largest_cc = max(nx.weakly_connected_components(filtered_graph), key=len)
-    if len(largest_cc) < filtered_graph.number_of_nodes():
-        print(f"Warning: Graph is not fully connected. Using largest component with {len(largest_cc)} nodes")
-        filtered_graph = filtered_graph.subgraph(largest_cc).copy()
     
     # Prepare results structure
     results = {
         'payment_amount_usd': payment_amount_usd,
         'payment_amount_sats': payment_amount_sats,
         'graph_stats': {
-            'original_nodes': graph.number_of_nodes(),
-            'original_edges': graph.number_of_edges(),
             'filtered_nodes': filtered_graph.number_of_nodes(),
             'filtered_edges': filtered_graph.number_of_edges()
         },
@@ -237,8 +242,8 @@ def run_evaluation(graph, payment_amount_usd):
         'uniform_samples': []
     }
     
-    # Process for weighted sampling (using the filtered graph)
-    weighted_pairs = sample_nodes_by_liquidity(filtered_graph, NUM_SAMPLES)
+    # Process for weighted sampling
+    weighted_pairs = sample_nodes_by_liquidity(filtered_graph, num_samples)
     
     for src, dst in tqdm(weighted_pairs, desc=f"Processing weighted pairs ({payment_amount_usd} USD"):
         try:
@@ -262,9 +267,9 @@ def run_evaluation(graph, payment_amount_usd):
         except nx.NetworkXNoPath:
             # No path found between these nodes
             continue
-    
+        perturb_edge_liquidity(filtered_graph)
     # Process for uniform sampling (using the filtered graph)
-    uniform_pairs = sample_nodes_uniform(filtered_graph, NUM_SAMPLES)
+    uniform_pairs = sample_nodes_uniform(filtered_graph, num_samples)
     
     for src, dst in tqdm(uniform_pairs, desc=f"Processing uniform pairs ({payment_amount_usd} USD"):
         try:
@@ -288,13 +293,26 @@ def run_evaluation(graph, payment_amount_usd):
         except nx.NetworkXNoPath:
             # No path found between these nodes
             continue
-    
+        perturb_edge_liquidity(filtered_graph)
     return results
 
 # Main evaluation function
 def main():
+    parser = argparse.ArgumentParser(description="Run collateral evaluation on Lightning Network graph.")
+    parser.add_argument('--graph', type=str, default="./Dataset/2503.json", help="Path to the graph JSON file.")
+    parser.add_argument('--num_samples', type=int, default=500, help="Number of samples for evaluation.")
+    parser.add_argument('--output_dir', type=str, default=None, help="Output directory for results. If not provided, defaults to './evaluation_results_dynamic_2503_samples{num_samples}'.")
+    
+    args = parser.parse_args()
+    
+    graph_path = args.graph
+    num_samples = args.num_samples
+    if args.output_dir is None:
+        output_dir = f"./evaluation_results_dynamic_2503_samples{num_samples}"
+    else:
+        output_dir = args.output_dir
+    
     # Load the graph
-    graph_path = "./Dataset/2503.json"
     graph = load_graph_from_json(graph_path)
     
     if not graph:
@@ -303,17 +321,27 @@ def main():
     
     print(f"Graph loaded with {graph.number_of_nodes()} nodes and {graph.number_of_edges()} edges")
     
+    
     # Create output directory if it doesn't exist
-    output_dir = "./evaluation_results_25_80Delta"
     os.makedirs(output_dir, exist_ok=True)
     
     # Run evaluations for all combinations of payment amounts and failure rates
     for payment_amount in PAYMENT_AMOUNTS:
       
         print(f"\nRunning evaluation for {payment_amount} USD.")
-            
+        payment_amount_sats = usd_to_sats(payment_amount)
+        # Create filtered graph with only edges that can support the payment
+        print(f"Creating filtered graph for {payment_amount_sats} sats payment...")
+        filtered_graph = create_filtered_graph(graph, payment_amount_sats)
+        print(f"Filtered graph has {filtered_graph.number_of_nodes()} nodes and {filtered_graph.number_of_edges()} edges")
+        
+        # Find the largest connected component to ensure paths can be found
+        largest_cc = max(nx.weakly_connected_components(filtered_graph), key=len)
+        if len(largest_cc) < filtered_graph.number_of_nodes():
+            print(f"Warning: Graph is not fully connected. Using largest component with {len(largest_cc)} nodes")
+            filtered_graph = filtered_graph.subgraph(largest_cc).copy()
         # Get raw results from evaluation
-        results = run_evaluation(graph, payment_amount)
+        results = run_evaluation(filtered_graph, payment_amount, num_samples)
             
         # Save raw results to JSON file
         result_file = f"{output_dir}/raw_results_{payment_amount}USD.json"

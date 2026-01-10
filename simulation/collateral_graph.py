@@ -9,9 +9,9 @@ from matplotlib.ticker import FuncFormatter
 # Constants
 PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
-RESULTS_DIR = "" # Put the payment sampling result ouputed by `collateral.py`
-OUTPUT_DIR = "./plots"
-BTC_USD_RATE = 82000  # BTC price in USD from collateral.py
+RESULTS_DIR = "./evaluation_results_dynamic_2503_samples500_ccs"
+OUTPUT_DIR = "./plots_dynamic_2503_samples500_ccs_v2"
+BTC_USD_RATE = 93000  # BTC price in USD from collateral.py
 BLOCK_TIME_HOURS = 1/6  # 10min = 1/6 hour per block
 
 # Create output directory if it doesn't exist
@@ -377,7 +377,7 @@ def plot_collateral_comparison_4(all_data, sample_type='weighted_samples'): # No
                     bbox=dict(boxstyle='round,pad=0.2', fc='white', alpha=0.7, ec='darkgray'))
 
         ax.set_xlabel('Payment Value', fontsize=label_fontsize, fontweight='bold', labelpad=40) # Labelpad for spacing
-        ax.set_ylabel('Collateral (USD·h) (Log Scale)', fontsize=label_fontsize, fontweight='bold')
+        ax.set_ylabel('Collateral (USD·h) ', fontsize=label_fontsize, fontweight='bold')
         #ax.set_title(f'{plot_title_prefix}: Total Collateral Comparison', fontsize=title_fontsize, fontweight='bold', pad=20)
         
         #ax.set_xticks(positions)
@@ -461,8 +461,8 @@ def plot_collateral_comparison_4(all_data, sample_type='weighted_samples'): # No
                           for protocol, color in colors.items()]
         ax.legend(handles=legend_handles, loc='lower right', ncol=1, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
     
-        plt.subplots_adjust(bottom=0.15, top=0.92) # Adjust for title and new amount labels
-        plt.tight_layout(rect=[0, 0.05, 1, 0.95]) # rect to make space for amount labels if they go too low and title
+        #plt.subplots_adjust(bottom=0.15, top=0.92) # Adjust for title and new amount labels
+        #plt.tight_layout(rect=[0, 0.05, 1, 0.95]) # rect to make space for amount labels if they go too low and title
 
         output_filename = f"{OUTPUT_DIR}/{current_sample_type_key}_total_collateral_quartiles_logy_meanannot_groupedX.png"
         try:

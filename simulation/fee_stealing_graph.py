@@ -22,9 +22,9 @@ from fee_stealing import (
 )
 
 # Constants
-PAYMENT_AMOUNTS_USD = [10, 20, 50, 100, 200, 500, 1000]
+PAYMENT_AMOUNTS_USD = [20, 50, 100, 200, 500, 1000]
 #PAYMENT_AMOUNTS_USD = [ 1000]
-NUM_SAMPLES = 1001
+NUM_SAMPLES = 500
 CORRUPTION_LEVELS = [2, 5,  10, 15, 20,  30, 40, 50, 100, 200, 500]  # Top N nodes to consider corrupted
 
 def run_multi_amount_evaluation(graph_path, output_dir):
@@ -163,7 +163,12 @@ def run_multi_amount_evaluation(graph_path, output_dir):
 
 def generate_stolen_ratio_graph(all_results, output_dir, sampling_method):
     """Generate a graph showing stolen ratio vs corruption level for different payment amounts."""
-    plt.figure(figsize=(12, 8))
+    # Define font sizes matching collateral_graph.py
+    label_fontsize = 28
+    tick_fontsize = 24
+    legend_fontsize = 28
+
+    plt.figure(figsize=(14, 10))
     
     markers = ['o', 's', 'D', '^', 'v', '<', '>']
     colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2']
@@ -180,15 +185,22 @@ def generate_stolen_ratio_graph(all_results, output_dir, sampling_method):
                 x_values.append(n)
                 y_values.append(summary['overall_stolen_ratio'] * 100)  # Convert to percentage
         
-        plt.plot(x_values, y_values, marker=markers[i % len(markers)], 
-                 color=colors[i % len(colors)], label=f"${payment_usd} USD")
+        plt.plot(
+            x_values, y_values,
+            marker=markers[i % len(markers)],
+            color=colors[i % len(colors)],
+            label=f"${payment_usd} USD",
+            linewidth=2.5,
+            markersize=10
+        )
     
-    plt.xlabel('Number of Corrupted Nodes', fontsize=14)
-    plt.ylabel('Stolen Fee Ratio (%)', fontsize=14)
-    plt.title(f'Fee Stealing by Corruption Level and Payment Amount ({sampling_method.capitalize()} Sampling)', fontsize=16)
-    plt.grid(True, linestyle='--', alpha=0.7)
-    plt.legend(title='Payment Amount')
-    plt.xticks(CORRUPTION_LEVELS)
+    plt.xlabel('Number of Corrupted Nodes', fontsize=label_fontsize, fontweight='bold', labelpad=20)
+    plt.ylabel('Collected Fee Ratio (%)', fontsize=label_fontsize, fontweight='bold')
+    #plt.title(f'Fee Stealing by Corruption Level and Payment Amount ({sampling_method.capitalize()} Sampling)', fontsize=label_fontsize, fontweight='bold')
+    plt.grid(True, linestyle='--', alpha=0.4)
+    plt.legend(title='Payment Amount', title_fontsize=legend_fontsize, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
+    plt.xticks(CORRUPTION_LEVELS, fontsize=tick_fontsize, fontweight='bold')
+    plt.yticks(fontsize=tick_fontsize, fontweight='bold')
     plt.tight_layout()
     
     # Save the figure with method-specific suffix
@@ -197,7 +209,7 @@ def generate_stolen_ratio_graph(all_results, output_dir, sampling_method):
     print(f"Graph saved to {graph_file}")
     
     # Also create a second plot with log scale for corruption levels
-    plt.figure(figsize=(12, 8))
+    plt.figure(figsize=(14, 10))
     
     for i, payment_usd in enumerate(PAYMENT_AMOUNTS_USD):
         results = all_results[payment_usd]
@@ -211,15 +223,24 @@ def generate_stolen_ratio_graph(all_results, output_dir, sampling_method):
                 x_values.append(n)
                 y_values.append(summary['overall_stolen_ratio'] * 100)
         
-        plt.plot(x_values, y_values, marker=markers[i % len(markers)], 
-                 color=colors[i % len(colors)], label=f"${payment_usd} USD")
+        plt.plot(
+            x_values, y_values,
+            marker=markers[i % len(markers)],
+            color=colors[i % len(colors)],
+            label=f"${payment_usd} USD",
+            linewidth=2.5,
+            markersize=10
+        )
     
-    plt.xlabel('Number of Corrupted Nodes (log scale)', fontsize=14)
-    plt.ylabel('Stolen Fee Ratio (%)', fontsize=14)
-    plt.title(f'Fee Stealing by Corruption Level and Payment Amount (Log Scale, {sampling_method.capitalize()} Sampling)', fontsize=16)
-    plt.grid(True, linestyle='--', alpha=0.7)
-    plt.legend(title='Payment Amount')
+    plt.xlabel('Number of Corrupted Nodes', fontsize=label_fontsize, fontweight='bold', labelpad=20)
+    plt.ylabel('Collected Fee Ratio (%)', fontsize=label_fontsize, fontweight='bold')
+    #plt.title(f'Fee Stealing by Corruption Level and Payment Amount (Log Scale, {sampling_method.capitalize()} Sampling)', fontsize=label_fontsize)
+    plt.grid(True, linestyle='--', alpha=0.4)
+    plt.legend(title='Payment Amount', title_fontsize=legend_fontsize, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
     plt.xscale('log')
+    plt.xticks(fontsize=tick_fontsize, fontweight='bold')
+    plt.yticks(fontsize=tick_fontsize, fontweight='bold')
+    plt.tick_params(axis='both', which='major', labelsize=tick_fontsize)
     plt.tight_layout()
     
     # Save the log scale figure with method-specific suffix

@@ -6,7 +6,7 @@ import random
 import os
 from collections import defaultdict
 import numpy as np
-
+from collateral import perturb_edge_liquidity
 # Import necessary functions from collateral.py
 from collateral import (
     load_graph_from_json,
@@ -244,6 +244,7 @@ def run_fee_stealing_evaluation():
             }
         
         results['individual_results'].append(pair_result)
+        perturb_edge_liquidity(filtered_graph)
     
     # Calculate aggregate statistics
     for n in CORRUPTION_LEVELS:
