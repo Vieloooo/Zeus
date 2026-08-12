@@ -57,10 +57,28 @@ def main() -> None:
     work = commands(args.outdir)
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         list(pool.map(run, work))
-    generated = sorted(args.outdir.glob("feasibility_*.png"))
-    if len(generated) != 16:
-        raise RuntimeError(f"expected 16 paper plots, found {len(generated)}")
-    print(f"Reproduced {len(generated)} paper plots in {args.outdir}")
+    expected = {
+        "feasibility_exp1_plot_local_0.2_N5_X100.png",
+        "feasibility_exp1_plot_local_0.2_N10_X100.png",
+        "feasibility_exp1_plot_local_0.2_N20_X100.png",
+        "feasibility_exp1_plot_local_0.5_N5_X100.png",
+        "feasibility_exp1_plot_local_1_N5_X100.png",
+        "feasibility_exp1_plot_0.2.png",
+        "feasibility_exp1_plot_0.5.png",
+        "feasibility_exp1_plot_1.0.png",
+        "feasibility_exp2_plot_0.5.png",
+        "feasibility_exp2_plot_1.0.png",
+        "feasibility_exp3_plot_0.2.png",
+        "feasibility_exp3_plot_0.5.png",
+        "feasibility_exp3_plot_1.0.png",
+        "feasibility_exp4_plot_0.2_20.png",
+        "feasibility_exp4_plot_0.5_20.png",
+        "feasibility_exp4_plot_1.0_20.png",
+    }
+    missing = sorted(name for name in expected if not (args.outdir / name).is_file())
+    if missing:
+        raise RuntimeError(f"missing reproduced plots: {', '.join(missing)}")
+    print(f"Reproduced {len(expected)} paper plots in {args.outdir}")
 
 
 if __name__ == "__main__":
