@@ -144,17 +144,17 @@ def make_plot(rows: list[dict[str, float]], output_base: Path) -> None:
     markers = ("o", "s", "^", "D", "P")
     plt.rcParams.update(
         {
-            "font.size": 8,
-            "axes.labelsize": 8.5,
-            "axes.titlesize": 8.5,
-            "legend.fontsize": 7,
-            "xtick.labelsize": 7.5,
-            "ytick.labelsize": 7.5,
+            "font.size": 6.2,
+            "axes.labelsize": 6.5,
+            "axes.titlesize": 6.5,
+            "legend.fontsize": 5.5,
+            "xtick.labelsize": 5.8,
+            "ytick.labelsize": 5.8,
             "pdf.fonttype": 42,
             "ps.fonttype": 42,
         }
     )
-    fig, axes = plt.subplots(2, 1, figsize=(3.45, 5.1), constrained_layout=True)
+    fig, axes = plt.subplots(1, 2, figsize=(3.45, 2.05), constrained_layout=True)
 
     for apy, color, marker in zip(APYS_PERCENT, colors, markers):
         subset = sorted(
@@ -191,9 +191,8 @@ def make_plot(rows: list[dict[str, float]], output_base: Path) -> None:
     axes[0].set_xticks(PAYMENTS_USD, [str(value) for value in PAYMENTS_USD])
     axes[0].set_xlabel("Payment amount (USD)")
     axes[0].set_ylabel("Auxiliary balance / payment (%)")
-    axes[0].set_title("(a) Reference fee rate: 2.47 sat/vByte")
+    axes[0].set_title("(a) Fee rate:\n2.47 sat/vByte")
     axes[0].grid(axis="y", color="#d9d9d9", linewidth=0.55)
-    axes[0].legend(ncol=2, frameon=False, loc="best")
 
     for apy, color, marker in zip(APYS_PERCENT, colors, markers):
         subset = sorted(
@@ -230,7 +229,7 @@ def make_plot(rows: list[dict[str, float]], output_base: Path) -> None:
     axes[1].set_xticks(FEE_RATES_SAT_VB, [str(value) for value in FEE_RATES_SAT_VB])
     axes[1].set_xlabel("On-chain fee rate (sat/vByte)")
     axes[1].set_ylabel("Per-relay auxiliary balance (USD)")
-    axes[1].set_title("(b) Payment amount: 100 USD")
+    axes[1].set_title("(b) Payment amount:\n100 USD")
     axes[1].grid(axis="y", which="both", color="#d9d9d9", linewidth=0.55)
     axes[1].text(
         0.03,
@@ -239,12 +238,23 @@ def make_plot(rows: list[dict[str, float]], output_base: Path) -> None:
         transform=axes[1].transAxes,
         ha="left",
         va="top",
-        fontsize=6.8,
+        fontsize=5.2,
     )
 
     for axis in axes:
         axis.spines["top"].set_visible(False)
         axis.spines["right"].set_visible(False)
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        ncol=3,
+        frameon=False,
+        loc="outside upper center",
+        handlelength=1.4,
+        columnspacing=0.8,
+    )
 
     fig.savefig(output_base.with_suffix(".pdf"), bbox_inches="tight")
     fig.savefig(output_base.with_suffix(".png"), dpi=300, bbox_inches="tight")
