@@ -300,17 +300,17 @@ def run_evaluation(filtered_graph, payment_amount_usd, num_samples):
 def main():
     parser = argparse.ArgumentParser(description="Run collateral evaluation on Lightning Network graph.")
     parser.add_argument('--graph', type=str, default="./Dataset/2503.json", help="Path to the graph JSON file.")
-    parser.add_argument('--num_samples', type=int, default=500, help="Number of samples for evaluation.")
-    parser.add_argument('--output_dir', type=str, default=None, help="Output directory for results. If not provided, defaults to './evaluation_results_dynamic_2503_samples{num_samples}'.")
+    parser.add_argument('--num-samples', '--num_samples', dest='num_samples', type=int,
+                        default=500, help="Number of samples for evaluation.")
+    parser.add_argument('--output-dir', '--output_dir', dest='output_dir', type=str,
+                        default="results/topology/collateral/2503/raw",
+                        help="Directory for raw_results_<amount>USD.json files.")
     
     args = parser.parse_args()
     
     graph_path = args.graph
     num_samples = args.num_samples
-    if args.output_dir is None:
-        output_dir = f"./evaluation_results_dynamic_2503_samples{num_samples}"
-    else:
-        output_dir = args.output_dir
+    output_dir = args.output_dir
     
     # Load the graph
     graph = load_graph_from_json(graph_path)

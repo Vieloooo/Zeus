@@ -1,5 +1,6 @@
 import os
 import json
+import argparse
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -9,13 +10,11 @@ from matplotlib.ticker import FuncFormatter
 # Constants
 PAYMENT_AMOUNTS = [ 20, 50, 100, 200]  # USD
 PROTOCOLS = ["LN/AMHL", "Blitz", "Zeus"]
-RESULTS_DIR = "./evaluation_results_dynamic_2503_samples500_ccs"
-OUTPUT_DIR = "./plots_dynamic_2503_samples500_ccs_v2"
+RESULTS_DIR = None
+OUTPUT_DIR = None
 BTC_USD_RATE = 93000  # BTC price in USD from collateral.py
 BLOCK_TIME_HOURS = 1/6  # 10min = 1/6 hour per block
-
-# Create output directory if it doesn't exist
-os.makedirs(OUTPUT_DIR, exist_ok=True)
+LEGACY_LOG_LABEL = False
 
 # Function to format y-axis in USD·h
 def usd_hour_formatter(x, pos):
@@ -377,7 +376,12 @@ def plot_collateral_comparison_4(all_data, sample_type='weighted_samples'): # No
                     bbox=dict(boxstyle='round,pad=0.2', fc='white', alpha=0.7, ec='darkgray'))
 
         ax.set_xlabel('Payment Value', fontsize=label_fontsize, fontweight='bold', labelpad=40) # Labelpad for spacing
-        ax.set_ylabel('Collateral (USD·h) ', fontsize=label_fontsize, fontweight='bold')
+        y_label = (
+            'Collateral (USD·h) (Log Scale)'
+            if LEGACY_LOG_LABEL
+            else 'Collateral (USD·h) '
+        )
+        ax.set_ylabel(y_label, fontsize=label_fontsize, fontweight='bold')
         #ax.set_title(f'{plot_title_prefix}: Total Collateral Comparison', fontsize=title_fontsize, fontweight='bold', pad=20)
         
         #ax.set_xticks(positions)
@@ -461,9 +465,6 @@ def plot_collateral_comparison_4(all_data, sample_type='weighted_samples'): # No
                           for protocol, color in colors.items()]
         ax.legend(handles=legend_handles, loc='lower right', ncol=1, fontsize=legend_fontsize, frameon=True, facecolor='white', framealpha=0.8)
     
-        #plt.subplots_adjust(bottom=0.15, top=0.92) # Adjust for title and new amount labels
-        #plt.tight_layout(rect=[0, 0.05, 1, 0.95]) # rect to make space for amount labels if they go too low and title
-
         output_filename = f"{OUTPUT_DIR}/{current_sample_type_key}_total_collateral_quartiles_logy_meanannot_groupedX.png"
         try:
             plt.savefig(output_filename, dpi=300, bbox_inches='tight')
@@ -474,6 +475,44 @@ def plot_collateral_comparison_4(all_data, sample_type='weighted_samples'): # No
 
 # ...existing code...
 def main():
+    global RESULTS_DIR, OUTPUT_DIR, BTC_USD_RATE, LEGACY_LOG_LABEL
+
+    parser = argparse.ArgumentParser(
+        description="Plot collateral results produced by collateral.py."
+    )
+    parser.add_argument(
+        "--results-dir",
+        default="results/topology/collateral/2503/raw",
+        help="Directory containing raw_results_<amount>USD.json files.",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default="results/topology/collateral/2503/plots",
+        help="Directory for generated plots and summary CSV files.",
+    )
+    parser.add_argument(
+        "--plots-only",
+        action="store_true",
+        help="Generate only the two collateral figures.",
+    )
+    parser.add_argument(
+        "--btc-usd-rate",
+        type=float,
+        default=93000,
+        help="BTC/USD conversion used for labels (default: 93000).",
+    )
+    parser.add_argument(
+        "--legacy-log-label",
+        action="store_true",
+        help="Use the log-scale y-axis label from the archived 2023 panels.",
+    )
+    args = parser.parse_args()
+    RESULTS_DIR = args.results_dir
+    OUTPUT_DIR = args.output_dir
+    BTC_USD_RATE = args.btc_usd_rate
+    LEGACY_LOG_LABEL = args.legacy_log_label
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
     # Load all result files
     all_data = load_results()
     if not all_data:
@@ -484,12 +523,13 @@ def main():
     print("Generating combined plot for weighted and uniform samples...")
     plot_collateral_comparison_4(all_data)
    
-    # Save metrics for both sample types
-    save_metrics_to_csv(all_data, sample_type='weighted_samples')
-    save_metrics_to_csv(all_data, sample_type='uniform_samples')
-    
+    if not args.plots_only:
+        save_metrics_to_csv(all_data, sample_type='weighted_samples')
+        save_metrics_to_csv(all_data, sample_type='uniform_samples')
+
     print(f"Plots saved in {OUTPUT_DIR} directory")
-    print(f"Metrics saved in {OUTPUT_DIR} directory")
+    if not args.plots_only:
+        print(f"Metrics saved in {OUTPUT_DIR} directory")
 
 if __name__ == "__main__":
     main()

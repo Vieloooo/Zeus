@@ -27,6 +27,22 @@ PAYMENT_AMOUNTS_USD = [20, 50, 100, 200, 500, 1000]
 NUM_SAMPLES = 500
 CORRUPTION_LEVELS = [2, 5,  10, 15, 20,  30, 40, 50, 100, 200, 500]  # Top N nodes to consider corrupted
 
+
+def load_aggregate_results(path):
+    """Load an archived aggregate JSON in the shape expected by the plotter."""
+    with open(path, "r") as handle:
+        summaries = json.load(handle)
+
+    return {
+        int(payment_usd): {
+            "corruption_levels": {
+                int(level): {"summary": summary}
+                for level, summary in payment_results.items()
+            }
+        }
+        for payment_usd, payment_results in summaries.items()
+    }
+
 def run_multi_amount_evaluation(graph_path, output_dir):
     """Run fee stealing evaluation for multiple payment amounts and corruption levels."""
     # Load the graph
@@ -255,11 +271,26 @@ if __name__ == "__main__":
                         help='Path to the JSON graph file')
     parser.add_argument('--output', '-o', type=str, default="./evaluation_results_25",
                         help='Directory to save evaluation results')
+    parser.add_argument('--input-weighted', type=str,
+                        help='Archived weighted aggregate JSON to plot without resampling')
+    parser.add_argument('--input-uniform', type=str,
+                        help='Archived uniform aggregate JSON to plot without resampling')
     args = parser.parse_args()
 
-    
-    print(f"Using graph: {args.graph}")
+    if bool(args.input_weighted) != bool(args.input_uniform):
+        parser.error('--input-weighted and --input-uniform must be provided together')
+
     print(f"Output directory: {args.output}")
     print(f"Number of samples: {NUM_SAMPLES}")
-    
-    run_multi_amount_evaluation(args.graph, args.output)
+
+    if args.input_weighted and args.input_uniform:
+        os.makedirs(args.output, exist_ok=True)
+        generate_stolen_ratio_graph(
+            load_aggregate_results(args.input_weighted), args.output, "weighted"
+        )
+        generate_stolen_ratio_graph(
+            load_aggregate_results(args.input_uniform), args.output, "uniform"
+        )
+    else:
+        print(f"Using graph: {args.graph}")
+        run_multi_amount_evaluation(args.graph, args.output)
