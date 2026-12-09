@@ -275,10 +275,14 @@ if __name__ == "__main__":
                         help='Archived weighted aggregate JSON to plot without resampling')
     parser.add_argument('--input-uniform', type=str,
                         help='Archived uniform aggregate JSON to plot without resampling')
+    parser.add_argument('--seed', type=int, help='Random seed for fresh sampling')
     args = parser.parse_args()
 
     if bool(args.input_weighted) != bool(args.input_uniform):
         parser.error('--input-weighted and --input-uniform must be provided together')
+    if args.seed is not None:
+        random.seed(args.seed)
+        np.random.seed(args.seed)
 
     print(f"Output directory: {args.output}")
     print(f"Number of samples: {NUM_SAMPLES}")

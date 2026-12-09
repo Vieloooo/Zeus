@@ -35,12 +35,12 @@ def run(*args: str) -> None:
     subprocess.run([sys.executable, *args], cwd=ROOT, check=True)
 
 
-def expected_outputs() -> list[Path]:
-    economic = [ROOT / "results" / "economic" / name for name in ECONOMIC_PLOTS]
+def expected_outputs(outdir: Path) -> list[Path]:
+    economic = [outdir / "economic" / name for name in ECONOMIC_PLOTS]
     topology: list[Path] = []
     for snapshot in SNAPSHOTS:
-        fee_dir = ROOT / "results" / "topology" / "fee_exposure" / snapshot
-        collateral_dir = ROOT / "results" / "topology" / "collateral" / snapshot / "plots"
+        fee_dir = outdir / "topology" / "fee_exposure" / snapshot
+        collateral_dir = outdir / "topology" / "collateral" / snapshot / "plots"
         topology.extend(
             fee_dir / f"fee_stealing_graph_log_500_{sampling}.png"
             for sampling in ("weighted", "uniform")
@@ -51,19 +51,24 @@ def expected_outputs() -> list[Path]:
             for sampling in ("weighted", "uniform")
         )
     return economic + topology + [
-        ROOT / "results" / "auxiliary" / "auxiliary_channel_capacity.pdf"
+        outdir / "auxiliary" / "auxiliary_channel_capacity.pdf",
+        outdir / "relay_collateral" / "blitz_zeus_collateral.pdf",
     ]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=1, help="Workers for KFS/SPE plots.")
+    parser.add_argument("--outdir", type=Path, default=Path("reproduced"))
     args = parser.parse_args()
+    outdir = args.outdir.resolve()
 
     run(
         "simulation/griefing_factor/reproduce_paper_plots.py",
         "--jobs",
         str(args.jobs),
+        "--outdir",
+        str(outdir / "economic"),
     )
 
     for snapshot in SNAPSHOTS:
@@ -75,7 +80,7 @@ def main() -> None:
             "--input-uniform",
             str(fee_dir / "multi_amount_fee_stealing_results_500_uniform.json"),
             "--output",
-            str(fee_dir),
+            str(outdir / "topology" / "fee_exposure" / snapshot),
         )
 
         collateral_root = Path("results/topology/collateral") / snapshot
@@ -84,7 +89,7 @@ def main() -> None:
             "--results-dir",
             str(collateral_root / "raw"),
             "--output-dir",
-            str(collateral_root / "plots"),
+            str(outdir / "topology" / "collateral" / snapshot / "plots"),
             "--plots-only",
         ]
         if snapshot == "2309":
@@ -96,16 +101,21 @@ def main() -> None:
     run(
         "simulation/evaluation/auxiliary_channel_capacity.py",
         "--outdir",
-        "results/auxiliary",
+        str(outdir / "auxiliary"),
+    )
+    run(
+        "simulation/evaluation/blitz_zeus_collateral.py",
+        "--outdir",
+        str(outdir / "relay_collateral"),
     )
 
-    outputs = expected_outputs()
-    if len(outputs) != 29:
-        raise RuntimeError(f"Expected 29 paper figures, found {len(outputs)} paths")
-    missing = [str(path.relative_to(ROOT)) for path in outputs if not path.is_file()]
+    outputs = expected_outputs(outdir)
+    if len(outputs) != 30:
+        raise RuntimeError(f"Expected 30 paper figures, found {len(outputs)} paths")
+    missing = [str(path.relative_to(outdir)) for path in outputs if not path.is_file()]
     if missing:
         raise RuntimeError("Missing generated figures: " + ", ".join(missing))
-    print("Reproduced all 29 non-transaction evaluation figures.")
+    print(f"Reproduced all 30 non-transaction evaluation figures in {outdir}.")
 
 
 if __name__ == "__main__":

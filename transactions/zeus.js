@@ -3,6 +3,12 @@ const ecc = require('tiny-secp256k1');
 const crypto = require('crypto');
 const { ECPairFactory } = require('ecpair');
 
+// Use at least one relay so the relay transaction spends a trigger output.
+const n = Number(process.argv[2] ?? '1');
+if (process.argv.length > 3 || !Number.isInteger(n) || n < 1 || n > 20) {
+    console.error('Usage: node zeus.js [relay count from 1 to 20]');
+    process.exit(2);
+}
 
 // Initialize libraries
 bitcoin.initEccLib(ecc);
@@ -709,13 +715,17 @@ function createLockPrmTxs(tx_splicing, tx_redeem ,n = 6, x = 10_000_000, epsilon
         redeem: redeem_hat_theta_i,
         network
     });
+    const relayTrigger = tx_splicing.outs[1];
+    if (!relayTrigger || relayTrigger.value !== epsilon || !relayTrigger.script.equals(hat_theta_i_output)) {
+        throw new Error('The splicing transaction has no matching first relay trigger');
+    }
     
     psbt_rvk_L.addInput({
         hash: tx_splicing.getId(),
         index: 1, // Second output of splicing tx (assuming we're using the first relay's output)
         witnessUtxo: {
-            script: hat_theta_i_output,
-            value: epsilon // Amount allocated for each relay
+            script: relayTrigger.script,
+            value: relayTrigger.value
         },
         tapLeafScript: [
             {
@@ -794,11 +804,13 @@ function createLockPrmTxs(tx_splicing, tx_redeem ,n = 6, x = 10_000_000, epsilon
     });
     
     let psbt_claim_L = new bitcoin.Psbt({ network });
+    psbt_claim_L.setLocktime(lockTime_Prcpl);
     
     // Add input: 0-th output from tx_lockPrm (script-path spending)
     psbt_claim_L.addInput({
         hash: tx_lockPrm.getId(),
         index: 0,
+        sequence: 0xfffffffe, // Make the transaction's absolute locktime effective.
         witnessUtxo: {
             script: script_a_output,
             value: x + relay_fee
@@ -845,8 +857,6 @@ function createLockPrmTxs(tx_splicing, tx_redeem ,n = 6, x = 10_000_000, epsilon
 
 }
 
-// Run the transaction creation with default parameters
-const n = 0; // Number of relays
 const { tx_splicing, tx_redeem, tx_slash } = createSplicingTransactions(n);
 console.log(`Splicing Transaction vsize with ${n} relay:`, tx_splicing.virtualSize());
 console.log(`Redeem Transaction vsize with ${n} relay:`, tx_redeem.virtualSize());

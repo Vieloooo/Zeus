@@ -1,3 +1,6 @@
 __pycache__/
 *.py[cod]
 results/rerun/
+.venv/
+node_modules/
+reproduced/

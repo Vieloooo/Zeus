@@ -1,113 +1,65 @@
 # Zeus artifact
 
-This repository contains the datasets, simulations, and transaction prototype
-used by the Zeus paper.
 
 ## Setup
 
-The artifact was tested with Python 3.13.2. Install the pinned Python
-dependencies:
+Unpack the archive and run these commands from `Zeus/`. Use Python 3.13 and
+about 1 GB of free disk space. The transaction example uses Node.js 24.
 
-```bash
+```sh
+python3.13 -m venv .venv
+. .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-## Reproduce the evaluation figures
+## Quick check
 
-The artifact keeps immutable experiment inputs under `Dataset/` and archived
-evaluation records under `results/`. Generated files are written beside those
-records or to a dedicated `plots/` subdirectory:
+```sh
+python simulation/griefing_factor/test_economic_calibration.py
+python simulation/griefing_factor/report_operating_point.py
+python simulation/evaluation/report_recorded_topology.py
+python simulation/evaluation/collateral_stability_analysis.py
+python simulation/evaluation/blitz_zeus_collateral.py
+```
 
-| Experiment | Input | Output |
-|---|---|---|
-| KFS/SPE | model parameters in `simulation/griefing_factor/` | `results/economic/` |
-| Fee exposure | `results/topology/fee_exposure/<snapshot>/*.json` | the same snapshot directory |
-| Collateral | `results/topology/collateral/<snapshot>/raw/` | `results/topology/collateral/<snapshot>/plots/` |
-| Auxiliary capacity | parameters in `simulation/evaluation/auxiliary_channel_capacity.py` | `results/auxiliary/` |
 
-From the repository root, reproduce all 29 non-transaction figures referenced
-by the paper with:
+## Figures and tables
 
-```bash
+```sh
 python simulation/evaluation/reproduce_paper_plots.py --jobs 4
 ```
 
-The topology plots are regenerated from the archived records used by the paper,
-so plotting does not resample routes. This separates exact figure reproduction
-from a fresh stochastic rerun. The September 2023 collateral panels retain the
-82,000 USD/BTC plotting conversion used by their archived configuration; the
-reported collateral-reduction ratios are invariant to this display conversion.
+This generates the 29 figure files used in the revision and the auxiliary-capacity
+plot. Use `--outdir PATH` to choose a different output directory.
 
-### KFS/SPE checks
+| In the paper | Output |
+| --- | --- |
+| Fig. 10(a,e) and Fig. 16 fee-exposure panels | `reproduced/topology/fee_exposure/` |
+| Fig. 10(b,f) and Fig. 16 collateral panels | `reproduced/topology/collateral/*/plots/` |
+| Fig. 10(c,d,g,h) and Figs. 17–18 | `reproduced/economic/` |
+| Fig. 11 and Table 2 | `reproduced/relay_collateral/blitz_zeus_collateral.pdf` and `blitz_zeus_collateral.csv` |
+| Table 4 | `report_recorded_topology.py` prints the four route-placement rows |
+| Table 5 | `collateral_stability_analysis.py` prints the six estimates and paired-bootstrap intervals |
 
-The economic model prices deposits and principal over three hours and incoming
-premiums over four hours. From the repository root, first run the invariant
-checks and then reproduce exactly the 16 KFS/SPE PNGs referenced by the paper:
+## Run from the snapshots
 
-```bash
-python simulation/griefing_factor/test_economic_calibration.py
-python simulation/griefing_factor/reproduce_paper_plots.py --jobs 4
+These examples use March 2025. For collateral, use `2207` or `2309` in both
+paths to run an earlier snapshot. For Table 4, use payment amounts 20, 50,
+100, and 200 with a separate output file for each.
+
+```sh
+export PYTHONHASHSEED=0
+python simulation/fee_stealing_graph.py --graph Dataset/2503.json --seed 202503 --output reproduced/fresh/2503/fee_exposure
+python simulation/evaluation/amhl_route_feasibility.py --graph Dataset/2503.json --payment-usd 100 --output reproduced/fresh/2503/placement-100.json
+python simulation/collateral.py --graph Dataset/2503.json --num-samples 500 --output-dir reproduced/fresh/2503/raw
+python simulation/collateral_graph.py --results-dir reproduced/fresh/2503/raw --output-dir reproduced/fresh/2503/plots --plots-only
 ```
 
-These figures are written to `results/economic/` with the same filenames used by
-the paper. The reproduction command covers the local/global KFS-2, KFS-3,
-KFS-4, and joint SPE/KFS-2 panels. To reproduce the numerical operating point
-quoted in the evaluation, run:
+## Transaction sizes
 
-```bash
-python simulation/griefing_factor/report_operating_point.py
+```sh
+npm --prefix transactions ci --ignore-scripts
+node transactions/zeus.js 1
+node transactions/zeus.js 20
 ```
 
-## Fresh topology reruns
-
-Fresh reruns read a snapshot from `Dataset/` and write to a caller-selected
-directory. They preserve the original stochastic sampling behavior.
-
-```bash
-python simulation/fee_stealing_graph.py \
-  --graph Dataset/2503.json \
-  --output results/rerun/fee_exposure/2503
-
-python simulation/collateral.py \
-  --graph Dataset/2503.json \
-  --num-samples 500 \
-  --output-dir results/rerun/collateral/2503/raw
-python simulation/collateral_graph.py \
-  --results-dir results/rerun/collateral/2503/raw \
-  --output-dir results/rerun/collateral/2503/plots \
-  --plots-only
-```
-
-Because these commands sample new endpoint pairs, their estimates may differ
-slightly from the archived paper records.
-
-## Supplemental evaluation checks
-
-Recompute the cross-snapshot collateral table and confidence intervals:
-
-```bash
-python simulation/evaluation/collateral_stability_analysis.py
-```
-
-The auxiliary-capacity script writes its CSV, PDF, and PNG to an explicit
-directory:
-
-```bash
-python simulation/evaluation/auxiliary_channel_capacity.py \
-  --outdir results/auxiliary
-```
-
-The AMHL route-placement script and its four archived outputs are under
-`simulation/evaluation/` and `results/topology/amhl/`, respectively. For
-example, the paper's $100 row can be rerun with:
-
-```bash
-python simulation/evaluation/amhl_route_feasibility.py \
-  --graph Dataset/2503.json \
-  --payment-usd 100 \
-  --output results/rerun/amhl/100usd.json
-```
-
-## Transaction prototype
-
-Install its JavaScript dependencies and run `transactions/zeus.js`.
