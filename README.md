@@ -24,10 +24,12 @@ python -m pip install -r requirements.txt
 python simulation/evaluation/reproduce_paper_plots.py --jobs 4
 ```
 
-This command redraws the topology panels from archived experiment records and
-reruns the economic calculations. It generates the 29 figure files used in the
-paper and an auxiliary-capacity plot. Use `--outdir PATH` to choose a different
-output directory.
+This command uses the results saved in `results/` only for topology experiments
+that involve random sampling. It recomputes all economic results from the model
+parameters.
+
+The command generates the 29 figure files used in the paper and an
+auxiliary-capacity plot. Use `--outdir PATH` to choose a different output directory.
 
 | In the paper | What the command produces | Output |
 | --- | --- | --- |
@@ -53,14 +55,17 @@ terminal. See Table 3 in the current paper.
 
 ## Run from the snapshots
 
-A snapshot records the Lightning Network topology at a given date. The
-commands below start from the March 2025 snapshot (`Dataset/2503.json`), draw
-payment endpoints, and find routes on that topology. Use them to rerun the
-experiments behind the fee-exposure and principal-collateral panels in Fig. 10
+The command in [Reproduce the evaluation figures](#reproduce-the-evaluation-figures)
+redraws the paper's topology panels from the original simulation results saved
+in `results/`. The commands below rerun those simulations directly from the
+March 2025 Lightning Network snapshot (`Dataset/2503.json`). They draw new
+random endpoint pairs from the topology, find and evaluate routes for those
+pairs, and save the new results under `reproduced/fresh/2503/`.
+
+These runs cover the fee-exposure and principal-collateral panels in Fig. 10
 and the AMHL relay-placement counts in Table 3. The new collateral records also
-provide the March 2025 inputs to Table 4. The commands write the new results
-under `reproduced/fresh/2503/`. Set the Python hash seed to keep node order
-stable across runs.
+provide the March 2025 inputs to Table 4. Set the Python hash seed to keep node
+order stable across runs.
 
 ```sh
 export PYTHONHASHSEED=0
