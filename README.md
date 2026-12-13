@@ -33,9 +33,7 @@ auxiliary-capacity plot. Use `--outdir PATH` to choose a different output direct
 
 **Endpoint sampling.** The paper uses *liquidity-weighted* (Figs. 10 and 16)
 and *HTLC-limit-weighted* (Table 4) for the same sampling rule. We use each
-channel's advertised maximum amount per HTLC (`htlc_maximum_msat`) as a proxy
-for the balance available in that direction. We sum the outgoing limits to
-weight potential senders and the incoming limits to weight potential receivers.
+channel's advertised maximum amount per HTLC (`htlc_maximum_msat`) to calculate the balances of adertised channels. To derive the total balance of a node, we sum its outgoing and incoming balances across all channels owned by this node. Then every node has the weight of its total balance. 
 Under *uniform* sampling, every node has equal weight.
 
 **Relay capital and collateral.** In Fig. 11 and Table 7, *additional capital*
