@@ -1,10 +1,16 @@
 # Zeus artifact
 
+This artifact accompanies *Zeus: Demystifying Fee Security in Multi-Hop
+Payments*. Figure and table numbers follow the full shepherd revision.
+`Dataset/` contains the Lightning Network snapshots, `results/` holds the
+archived experiment outputs, and generated figures and data go in
+`reproduced/`.
 
 ## Setup
 
-Unpack the archive and run these commands from `Zeus/`. Use Python 3.13 and
-about 1 GB of free disk space. The transaction example uses Node.js 24.
+Run all commands from the repository root (`Zeus/`). Use Python 3.13 and about
+1 GB of free disk space. Create a virtual environment and install the Python
+dependencies for the evaluation scripts.
 
 ```sh
 python3.13 -m venv .venv
@@ -12,54 +18,110 @@ python3.13 -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-## Quick check
-
-```sh
-python simulation/griefing_factor/test_economic_calibration.py
-python simulation/griefing_factor/report_operating_point.py
-python simulation/evaluation/report_recorded_topology.py
-python simulation/evaluation/collateral_stability_analysis.py
-python simulation/evaluation/blitz_zeus_collateral.py
-```
-
-
-## Figures and tables
+## Reproduce the evaluation figures
 
 ```sh
 python simulation/evaluation/reproduce_paper_plots.py --jobs 4
 ```
 
-This generates the 29 figure files used in the revision and the auxiliary-capacity
-plot. Use `--outdir PATH` to choose a different output directory.
+This command redraws the topology panels from archived experiment records and
+reruns the economic calculations. It generates the 29 figure files used in the
+paper and an auxiliary-capacity plot. Use `--outdir PATH` to choose a different
+output directory.
 
-| In the paper | Output |
+| In the paper | What the command produces | Output |
+| --- | --- | --- |
+| Fig. 10(a,e) and Fig. 16(a,c,e,g) | Relay-fee exposure under liquidity-weighted and uniform endpoint sampling | `reproduced/topology/fee_exposure/` |
+| Fig. 10(b,f) and Fig. 16(b,d,f,h) | Time-weighted principal collateral by protocol and payment amount | `reproduced/topology/collateral/*/plots/` |
+| Fig. 10(c,d,g,h) and Figs. 17–18 | Local and global KFS-2 bounds (c,g), the joint SPE/KFS-2 payment region (d), the KFS-4 stake (h), and the appendix sensitivity plots | `reproduced/economic/` |
+| Fig. 11(a,b) and Table 7 | Peak extra capital per relay and total collateral savings for Zeus relative to Blitz with matching relay fees. The CSV contains the absolute values. | `reproduced/relay_collateral/blitz_zeus_collateral.pdf` and `blitz_zeus_collateral.csv` |
+
+## Check individual results
+
+Each command checks a specific result in the paper.
+
+| Command | What it checks in the paper |
 | --- | --- |
-| Fig. 10(a,e) and Fig. 16 fee-exposure panels | `reproduced/topology/fee_exposure/` |
-| Fig. 10(b,f) and Fig. 16 collateral panels | `reproduced/topology/collateral/*/plots/` |
-| Fig. 10(c,d,g,h) and Figs. 17–18 | `reproduced/economic/` |
-| Fig. 11 and Table 2 | `reproduced/relay_collateral/blitz_zeus_collateral.pdf` and `blitz_zeus_collateral.csv` |
-| Table 4 | `report_recorded_topology.py` prints the four route-placement rows |
-| Table 5 | `collateral_stability_analysis.py` prints the six estimates and paired-bootstrap intervals |
+| `python simulation/griefing_factor/test_economic_calibration.py` | Tests the economic model used in Fig. 10(c,d,g,h) and Figs. 17–18. It checks relay fees against liquidity costs, the KFS-1 deposit spread, and the KFS-2 rollback condition. |
+| `python simulation/griefing_factor/report_operating_point.py` | Recomputes the operating point in Fig. 10(h) and prints the KFS-4 stake. |
+| `python simulation/evaluation/report_recorded_topology.py` | Reads the archived March 2025 records. It prints the fee-exposure percentages for the USD 100, 100-designated-node case in Fig. 10(a,e) and the four AMHL relay-placement rows in Table 3. |
+| `python simulation/evaluation/collateral_stability_analysis.py` | Uses archived routes from all three snapshots to recompute the six USD 100 estimates and paired-bootstrap confidence intervals in Table 4. |
+| `python simulation/evaluation/blitz_zeus_collateral.py` | Generates Fig. 11 and the absolute values in Table 7 directly from the economic model. It writes the PDF and CSV to `reproduced/relay_collateral/`. |
+
+The topology report labels its AMHL relay-placement rows “Table 4” in the
+terminal. See Table 3 in the current paper.
 
 ## Run from the snapshots
 
-These examples use March 2025. For collateral, use `2207` or `2309` in both
-paths to run an earlier snapshot. For Table 4, use payment amounts 20, 50,
-100, and 200 with a separate output file for each.
+A snapshot records the Lightning Network topology at a given date. The
+commands below start from the March 2025 snapshot (`Dataset/2503.json`), draw
+payment endpoints, and find routes on that topology. Use them to rerun the
+experiments behind the fee-exposure and principal-collateral panels in Fig. 10
+and the AMHL relay-placement counts in Table 3. The new collateral records also
+provide the March 2025 inputs to Table 4. The commands write the new results
+under `reproduced/fresh/2503/`. Set the Python hash seed to keep node order
+stable across runs.
 
 ```sh
 export PYTHONHASHSEED=0
-python simulation/fee_stealing_graph.py --graph Dataset/2503.json --seed 202503 --output reproduced/fresh/2503/fee_exposure
-python simulation/evaluation/amhl_route_feasibility.py --graph Dataset/2503.json --payment-usd 100 --output reproduced/fresh/2503/placement-100.json
-python simulation/collateral.py --graph Dataset/2503.json --num-samples 500 --output-dir reproduced/fresh/2503/raw
-python simulation/collateral_graph.py --results-dir reproduced/fresh/2503/raw --output-dir reproduced/fresh/2503/plots --plots-only
+```
+
+**Fee exposure in Fig. 10(a,e).** The command measures what share of relay
+fees can be captured for each payment amount and number of designated nodes.
+It runs liquidity-weighted and uniform endpoint sampling and writes the summary
+JSONs and plots to `reproduced/fresh/2503/fee_exposure/`. For Fig. 16(a,c,e,g),
+use `2207` (July 2022) or `2309` (September 2023) in the dataset and output paths.
+
+```sh
+python simulation/fee_stealing_graph.py --graph Dataset/2503.json \
+  --seed 202503 --output reproduced/fresh/2503/fee_exposure
+```
+
+**AMHL relay placement in Table 3.** The command keeps 500 eligible USD 100
+routes using liquidity-weighted sampling and 50 designated nodes. It counts
+routes with at least two designated relays and routes with an honest relay
+between two designated relays. It also records the number of attempts. Repeat
+with `--payment-usd` set to `20`, `50`, and `200` and a different output file
+for each row.
+
+```sh
+python simulation/evaluation/amhl_route_feasibility.py --graph Dataset/2503.json \
+  --payment-usd 100 --output reproduced/fresh/2503/placement-100.json
+```
+
+**Principal collateral in Fig. 10(b,f) and Table 4.** The first command
+attempts 500 endpoint pairs per payment amount and sampling rule. It evaluates
+LN/AMHL, Blitz, and Zeus on the same routes and writes the route-level records
+to `raw/`. The second command reads those records and draws the two panels in
+`plots/`. For Fig. 16(b,d,f,h), replace `2503` in the paths with `2207` or
+`2309`. For the September 2023 plots, add `--btc-usd-rate 82000 --legacy-log-label`
+to `collateral_graph.py` to match the display conversion used in the paper.
+
+```sh
+python simulation/collateral.py --graph Dataset/2503.json \
+  --num-samples 500 --output-dir reproduced/fresh/2503/raw
+python simulation/collateral_graph.py --results-dir reproduced/fresh/2503/raw \
+  --output-dir reproduced/fresh/2503/plots --plots-only
+```
+
+Once `reproduced/fresh/` contains `raw/` records for all three snapshots, this
+command recomputes Table 4 from those runs.
+
+```sh
+python simulation/evaluation/collateral_stability_analysis.py --results-root reproduced/fresh
 ```
 
 ## Transaction sizes
 
+Use Node.js 24 and install the locked dependencies for the size checks in
+Tables 5–6.
+
 ```sh
 npm --prefix transactions ci --ignore-scripts
-node transactions/zeus.js 1
-node transactions/zeus.js 20
 ```
 
+The following command reports selected transaction sizes from Tables 5–6.
+
+```sh
+node transactions/zeus.js
+```
