@@ -31,12 +31,24 @@ parameters.
 The command generates the 29 figure files used in the paper and an
 auxiliary-capacity plot. Use `--outdir PATH` to choose a different output directory.
 
+**Endpoint sampling.** The paper uses *liquidity-weighted* (Figs. 10 and 16)
+and *HTLC-limit-weighted* (Table 4) for the same sampling rule. We use each
+channel's advertised maximum amount per HTLC (`htlc_maximum_msat`) as a proxy
+for the balance available in that direction. We sum the outgoing limits to
+weight potential senders and the incoming limits to weight potential receivers.
+Under *uniform* sampling, every node has equal weight.
+
+**Relay capital and collateral.** In Fig. 11 and Table 7, *additional capital*
+is the extra balance a relay needs in Zeus compared with Blitz (USD).
+*Time-weighted collateral* accounts for how long each amount stays locked.
+We multiply each amount by its lock duration and sum across all relays (USD·h).
+
 | In the paper | What the command produces | Output |
 | --- | --- | --- |
 | Fig. 10(a,e) and Fig. 16(a,c,e,g) | Relay-fee exposure under liquidity-weighted and uniform endpoint sampling | `reproduced/topology/fee_exposure/` |
 | Fig. 10(b,f) and Fig. 16(b,d,f,h) | Time-weighted principal collateral by protocol and payment amount | `reproduced/topology/collateral/*/plots/` |
 | Fig. 10(c,d,g,h) and Figs. 17–18 | Local and global KFS-2 bounds (c,g), the joint SPE/KFS-2 payment region (d), the KFS-4 stake (h), and the appendix sensitivity plots | `reproduced/economic/` |
-| Fig. 11(a,b) and Table 7 | Peak extra capital per relay and total collateral savings for Zeus relative to Blitz with matching relay fees. The CSV contains the absolute values. | `reproduced/relay_collateral/blitz_zeus_collateral.pdf` and `blitz_zeus_collateral.csv` |
+| Fig. 11(a,b) and Table 7 | Peak extra balance as a share of the payment (a) and percentage reduction in total time-weighted collateral (b), with the same relay fees in both protocols. The CSV gives the absolute values in Table 7. | `reproduced/relay_collateral/blitz_zeus_collateral.pdf` and `blitz_zeus_collateral.csv` |
 
 ## Check individual results
 
@@ -83,7 +95,7 @@ python simulation/fee_stealing_graph.py --graph Dataset/2503.json \
 ```
 
 **AMHL relay placement in Table 3.** The command keeps 500 eligible USD 100
-routes using liquidity-weighted sampling and 50 designated nodes. It counts
+routes using HTLC-limit-weighted sampling and 50 designated nodes. It counts
 routes with at least two designated relays and routes with an honest relay
 between two designated relays. It also records the number of attempts. Repeat
 with `--payment-usd` set to `20`, `50`, and `200` and a different output file
