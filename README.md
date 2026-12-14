@@ -31,10 +31,16 @@ parameters.
 The command generates the 29 figure files used in the paper and an
 auxiliary-capacity plot. Use `--outdir PATH` to choose a different output directory.
 
-**Endpoint sampling.** The paper uses *liquidity-weighted* (Figs. 10 and 16)
-and *HTLC-limit-weighted* (Table 4) for the same sampling rule. We use each
-channel's advertised maximum amount per HTLC (`htlc_maximum_msat`) to calculate the balances of adertised channels. To derive the total balance of a node, we sum its outgoing and incoming balances across all channels owned by this node. Then every node has the weight of its total balance. 
-Under *uniform* sampling, every node has equal weight.
+**Endpoint sampling.** For each simulated payment, we choose a sender and a
+receiver. Under *uniform* sampling, each node has equal weight. The paper
+calls the other rule *liquidity-weighted* in Figs. 10 and 16 and
+*HTLC-limit-weighted* in Tables 3 and 4.
+
+For weighted sampling, we use the maximum amount a channel advertises for a
+single HTLC (`htlc_maximum_msat`). This limit can differ by direction. To
+choose the sender, we add up each node's outgoing limits. To choose the
+receiver, we add up its incoming limits. A higher sum makes the node more
+likely to be chosen for that role.
 
 **Relay capital and collateral.** In Fig. 11 and Table 7, *additional capital*
 is the extra balance a relay needs in Zeus compared with Blitz (USD).
